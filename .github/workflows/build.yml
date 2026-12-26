@@ -1,1 +1,62 @@
+name: Build OneFamily PS4
 
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup LLVM
+        shell: pwsh
+        run: |
+          choco install llvm -y
+          "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Download OpenOrbis
+        shell: pwsh
+        run: |
+          $url = "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.3/toolchain-llvm-18.2.zip"
+          Invoke-WebRequest $url -OutFile sdk.zip
+          Expand-Archive sdk.zip -DestinationPath sdk -Force
+          $archive = Get-ChildItem sdk -Recurse -Filter "*.tar.gz" | Select-Object -First 1
+          New-Item -ItemType Directory -Force extracted
+          tar -xzf $archive.FullName -C extracted
+          $link = Get-ChildItem extracted -Recurse -Filter link.x | Select-Object -First 1
+          if (-not $link) { throw "Toolchain not found" }
+          New-Item -ItemType Directory -Force tools
+          Copy-Item $link.Directory.FullName tools/PS4Toolchain -Recurse -Force
+
+      - name: Build OneFamily
+        shell: pwsh
+        run: |
+          $script = Get-Content build_daemon.ps1 -Raw
+          $script = $script -replace '(?m)^\$PYTHON\s*=.*', '$$PYTHON = "python"'
+          Set-Content build_daemon.ps1 $script
+          clang --version
+          ./build_daemon.ps1
+          if (-not (Test-Path bin/onefamily.bin)) {
+            throw "Build failed"
+          }
+
+      - name: Upload OneFamily
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneFamily-FW1352-FIX
+          path: bin/onefamily.bin
+          if-no-files-found: error
