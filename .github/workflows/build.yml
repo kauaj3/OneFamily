@@ -53,7 +53,16 @@ jobs:
           if (-not (Test-Path bin/onefamily.bin)) {
             throw "Build failed"
           }
-
+      - name: Verify custom fix
+        shell: pwsh
+        run: |
+          $bytes = [System.IO.File]::ReadAllBytes("$PWD/bin/onefamily.bin")
+          $content = [System.Text.Encoding]::ASCII.GetString($bytes)
+          if ($content.Contains("experimental FW 13.52 fix")) {
+            Write-Host "CUSTOM FIX CONFIRMED"
+          } else {
+            throw "CUSTOM FIX NOT FOUND"
+          }
       - name: Upload OneFamily
         uses: actions/upload-artifact@v4
         with:
